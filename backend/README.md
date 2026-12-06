@@ -131,5 +131,42 @@ curl "http://localhost:8080/api/groups/1/expenses?page=0&size=20" -H "Authorizat
 - Each split-type calculation handles its own rounding remainder so shares always sum to exactly the total amount, down to the paisa.
 - Schema changes are additive Flyway migrations (`V2__...`) — nothing destructive, matching how you'd evolve a real production database.
 
-## Next: Phase 3
-The balance engine (net balance per member) and the debt-simplification settlement algorithm — the centerpiece of this project.
+## Phase 3: Balance Engine + Settlement Algorithm (new in this update)
+
+New endpoints (require `Authorization: Bearer <accessToken>`, must be a group member):
+- `GET /api/groups/{groupId}/balances` — each member's total paid, total owed, and net balance
+- `GET /api/groups/{groupId}/settlements` — the simplified list of who-pays-whom to settle the group
+
+### Try it
+
+```bash
+curl http://localhost:8080/api/groups/1/balances -H "Authorization: Bearer <TOKEN>"
+curl http://localhost:8080/api/groups/1/settlements -H "Authorization: Bearer <TOKEN>"
+```
+
+With the 3 expenses from Phase 2 testing (Dinner ₹1000 EQUAL, Cab ₹500 EXACT 200/300, Groceries ₹1200
+PERCENTAGE 840/360 — all paid by user 2), user 2 should show a large positive net balance (they fronted
+most of the money), and user 3 should show a matching negative balance. The settlements endpoint should
+then suggest exactly one transaction: user 3 pays user 2 the net difference.
+
+### How the settlement algorithm works
+1. Compute each member's net balance: `totalPaid - totalOwed`.
+2. Split members into creditors (net > 0, owed money) and debtors (net < 0, owe money), each in a max-heap.
+3. Repeatedly pop the biggest creditor and biggest debtor, settle the smaller of the two amounts between
+   them as one transaction, and push back whichever side has a remainder.
+4. Stop when one heap is empty — everyone left in the other heap is already at zero.
+
+This is a **greedy heuristic**, not a provably mathematically-optimal solution — finding the true minimum
+number of transactions for an arbitrary debt graph is NP-hard. This greedy approach is what real
+expense-splitting apps use in practice: it runs in O(n log n), and in virtually all real-world cases
+produces the same result as (or very close to) the true minimum.
+
+### Design notes worth remembering for interviews
+- `BalanceServiceTest` unit-tests the algorithm directly with mocked repositories — no real database needed
+  to verify the math, which is why it's fast and runs in CI on every PR.
+- Net balances across a group should always sum to exactly zero — one of the tests asserts this invariant,
+  which is a good sanity check for this kind of ledger logic in general.
+- Both endpoints are read-only (`@Transactional(readOnly = true)`), matching the lazy-loading fix from Phase 2.
+
+## Next: Phase 4
+The React/Vite frontend — auth pages, group list/detail, and wiring up to these APIs with TanStack Query.
