@@ -10,8 +10,8 @@ algorithm to minimize the number of transactions needed to settle a group's bala
 
 ## Status
 - [x] Phase 1 — Backend auth (register / login / refresh, JWT, protected routes)
-- [ ] Phase 2 — Groups & Expenses domain model + CRUD APIs
-- [ ] Phase 3 — Balance engine + debt-simplification settlement algorithm
+- [x] Phase 2 — Groups & Expenses domain model + CRUD APIs
+- [x] Phase 3 — Balance engine + debt-simplification settlement algorithm
 - [ ] Phase 4 — React/Vite frontend: auth + groups
 - [ ] Phase 5 — Expenses UI + dashboard
 - [ ] Phase 6 — Notifications, file uploads, tests, Docker, CI
