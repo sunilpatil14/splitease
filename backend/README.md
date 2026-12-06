@@ -168,5 +168,50 @@ produces the same result as (or very close to) the true minimum.
   which is a good sanity check for this kind of ledger logic in general.
 - Both endpoints are read-only (`@Transactional(readOnly = true)`), matching the lazy-loading fix from Phase 2.
 
+## Extra backend depth: edit/delete expenses, remove members
+
+New endpoints (require `Authorization: Bearer <accessToken>`):
+- `PUT /api/groups/{groupId}/expenses/{expenseId}` — edit an expense (same body shape as create; splits are fully recalculated)
+- `DELETE /api/groups/{groupId}/expenses/{expenseId}` — delete an expense (204 No Content)
+- `DELETE /api/groups/{groupId}/members/{userId}` — remove a member from a group
+
+### Permission rules (this is the part worth understanding, not just using)
+- **Editing/deleting an expense**: only the person who originally paid for it, or a group **ADMIN**, can do this.
+  Anyone else gets a 403.
+- **Removing a member**: only a group **ADMIN** can do this, and only two further conditions:
+  - The group's original creator can never be removed (someone has to stay accountable for the group).
+  - **A member with any non-zero net balance cannot be removed** — otherwise you'd silently erase a debt
+    someone owes (or is owed). They need to be settled up first. Trying anyway returns a 409 with the
+    exact outstanding amount in the error message.
+
+### Try it
+
+Edit an expense (change the Cab expense from Phase 2 testing to a different amount/split):
+```bash
+curl -X PUT http://localhost:8080/api/groups/1/expenses/2 \
+  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+  -d '{"description":"Cab (updated)","amount":600,"splitType":"EXACT","splits":[{"userId":2,"value":300},{"userId":3,"value":300}]}'
+```
+
+Delete an expense:
+```bash
+curl -X DELETE http://localhost:8080/api/groups/1/expenses/2 -H "Authorization: Bearer <TOKEN>"
+```
+
+Try removing a member who still owes money (should fail with 409):
+```bash
+curl -X DELETE http://localhost:8080/api/groups/1/members/3 -H "Authorization: Bearer <TOKEN>"
+```
+
+### Design notes worth remembering for interviews
+- Editing an expense fully replaces its splits rather than trying to patch individual rows — relying on
+  `orphanRemoval = true` on `Expense.splits` to clean up the old ones. This keeps the split-calculation
+  logic identical between create and update instead of duplicating it with edge cases.
+- The "can't remove a member with a balance" rule is intentionally **not** something that could be
+  bypassed from the frontend — it's enforced in the service layer, so even a direct API call can't skip it.
+- `GroupService.toResponse()` now queries group membership fresh from the repository on every call instead
+  of trusting the entity's in-memory collection — a small but deliberate choice to avoid subtle stale-state
+  bugs after an add/remove happens earlier in the same request.
+
 ## Next: Phase 4
 The React/Vite frontend — auth pages, group list/detail, and wiring up to these APIs with TanStack Query.

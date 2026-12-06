@@ -54,4 +54,14 @@ public class GroupController {
         Long userId = currentUserProvider.resolveId(principal);
         return groupService.addMember(userId, groupId, request);
     }
+
+    @DeleteMapping("/{groupId}/members/{targetUserId}")
+    public GroupResponse removeMember(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable Long groupId,
+            @PathVariable Long targetUserId
+    ) {
+        Long userId = currentUserProvider.resolveId(principal);
+        return groupService.removeMember(userId, groupId, targetUserId);
+    }
 }

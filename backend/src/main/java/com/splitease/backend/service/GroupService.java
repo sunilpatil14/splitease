@@ -1,11 +1,9 @@
 package com.splitease.backend.service;
 
 import com.splitease.backend.dto.GroupDtos.*;
-import com.splitease.backend.entity.Group;
-import com.splitease.backend.entity.GroupMember;
-import com.splitease.backend.entity.GroupRole;
-import com.splitease.backend.entity.User;
+import com.splitease.backend.entity.*;
 import com.splitease.backend.exception.ApiException;
+import com.splitease.backend.repository.ExpenseRepository;
 import com.splitease.backend.repository.GroupMemberRepository;
 import com.splitease.backend.repository.GroupRepository;
 import com.splitease.backend.repository.UserRepository;
@@ -14,15 +12,21 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class GroupService {
 
+    // Balances below this (in rupees) are treated as zero when deciding whether a
+    // member can be safely removed from a group.
+    private static final BigDecimal ZERO_TOLERANCE = new BigDecimal("0.01");
+
     private final GroupRepository groupRepository;
     private final GroupMemberRepository groupMemberRepository;
     private final UserRepository userRepository;
+    private final ExpenseRepository expenseRepository;
 
     @Transactional
     public GroupResponse createGroup(Long currentUserId, CreateGroupRequest request) {
@@ -43,7 +47,6 @@ public class GroupService {
                 .build();
         groupMemberRepository.save(ownerMembership);
 
-        group.getMembers().add(ownerMembership);
         return toResponse(group);
     }
 
@@ -80,17 +83,51 @@ public class GroupService {
                 .role(GroupRole.MEMBER)
                 .build();
         groupMemberRepository.save(member);
-        group.getMembers().add(member);
 
         return toResponse(group);
     }
 
-    // --- helpers used by other services too (Expense creation needs this check) ---
+    @Transactional
+    public GroupResponse removeMember(Long currentUserId, Long groupId, Long targetUserId) {
+        Group group = getGroupOrThrow(groupId);
+
+        GroupRole requesterRole = getRole(groupId, currentUserId);
+        if (requesterRole != GroupRole.ADMIN) {
+            throw new ApiException("Only a group admin can remove members", HttpStatus.FORBIDDEN);
+        }
+
+        GroupMember targetMembership = groupMemberRepository.findByGroupIdAndUserId(groupId, targetUserId)
+                .orElseThrow(() -> new ApiException("That user is not a member of this group", HttpStatus.NOT_FOUND));
+
+        if (targetUserId.equals(group.getCreatedBy().getId())) {
+            throw new ApiException("The group creator cannot be removed", HttpStatus.BAD_REQUEST);
+        }
+
+        BigDecimal netBalance = computeNetBalance(groupId, targetUserId);
+        if (netBalance.abs().compareTo(ZERO_TOLERANCE) > 0) {
+            throw new ApiException(
+                    "This member has an outstanding balance of " + netBalance.abs()
+                            + " and must be settled before they can be removed",
+                    HttpStatus.CONFLICT
+            );
+        }
+
+        groupMemberRepository.delete(targetMembership);
+        return toResponse(group);
+    }
+
+    // --- helpers used by other services too ---
 
     public void assertIsMember(Long groupId, Long userId) {
         if (!groupMemberRepository.existsByGroupIdAndUserId(groupId, userId)) {
             throw new ApiException("You are not a member of this group", HttpStatus.FORBIDDEN);
         }
+    }
+
+    public GroupRole getRole(Long groupId, Long userId) {
+        return groupMemberRepository.findByGroupIdAndUserId(groupId, userId)
+                .map(GroupMember::getRole)
+                .orElseThrow(() -> new ApiException("You are not a member of this group", HttpStatus.FORBIDDEN));
     }
 
     public Group getGroupOrThrow(Long groupId) {
@@ -103,8 +140,32 @@ public class GroupService {
                 .orElseThrow(() -> new ApiException("User not found", HttpStatus.NOT_FOUND));
     }
 
+    // Paid minus owed, across every expense in the group, for one user.
+    // Kept here (rather than reusing BalanceService) to avoid a circular
+    // dependency between GroupService and BalanceService.
+    private BigDecimal computeNetBalance(Long groupId, Long userId) {
+        List<Expense> expenses = expenseRepository.findByGroupId(groupId);
+
+        BigDecimal paid = expenses.stream()
+                .filter(e -> e.getPaidBy().getId().equals(userId))
+                .map(Expense::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal owed = expenses.stream()
+                .flatMap(e -> e.getSplits().stream())
+                .filter(s -> s.getUser().getId().equals(userId))
+                .map(ExpenseSplit::getShareAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return paid.subtract(owed);
+    }
+
+    // Queries membership fresh from the repository rather than relying on the
+    // entity's in-memory collection, so the response is always accurate -
+    // including right after an add/remove in the same transaction.
     private GroupResponse toResponse(Group group) {
-        List<GroupMemberResponse> memberResponses = group.getMembers().stream()
+        List<GroupMemberResponse> memberResponses = groupMemberRepository.findByGroupId(group.getId())
+                .stream()
                 .map(m -> new GroupMemberResponse(
                         m.getUser().getId(),
                         m.getUser().getFullName(),
