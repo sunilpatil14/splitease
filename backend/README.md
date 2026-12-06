@@ -73,5 +73,63 @@ db/migration/-> Flyway SQL migrations (versioned schema)
 - Schema is managed by Flyway migrations, not Hibernate auto-DDL — this is how real production
   systems version their database schema.
 
-## Next: Phase 2
-Group / Expense / ExpenseSplit entities + CRUD APIs.
+## Phase 2: Groups & Expenses (new in this update)
+
+New endpoints (all require `Authorization: Bearer <accessToken>`):
+- `POST /api/groups` — create a group (you become ADMIN automatically)
+- `GET /api/groups` — list groups you belong to
+- `GET /api/groups/{groupId}` — get one group + its members
+- `POST /api/groups/{groupId}/members` — add a member by email (must already have an account)
+- `POST /api/groups/{groupId}/expenses` — add an expense with a split
+- `GET /api/groups/{groupId}/expenses?page=0&size=20` — paginated expense list
+
+### Split types explained
+When creating an expense, `splitType` is one of:
+- `EQUAL` — divides evenly across all group members; leftover paise go to the first members so the total always matches exactly
+- `EXACT` — you specify each member's exact share in `splits`; they must sum to the total amount
+- `PERCENTAGE` — you specify each member's percentage in `splits` (values out of 100); last entry absorbs rounding
+- `SHARES` — you specify relative shares (e.g. 2 shares vs 1 share); last entry absorbs rounding
+
+### Try it end to end (after registering/logging in as before)
+
+Create a group:
+```bash
+curl -X POST http://localhost:8080/api/groups \
+  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+  -d '{"name":"Goa Trip","description":"March trip"}'
+```
+
+Add a second user (register them first via `/api/auth/register`), then add them to the group:
+```bash
+curl -X POST http://localhost:8080/api/groups/1/members \
+  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+  -d '{"email":"friend@example.com"}'
+```
+
+Add an expense, split equally:
+```bash
+curl -X POST http://localhost:8080/api/groups/1/expenses \
+  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+  -d '{"description":"Dinner","amount":1000,"category":"FOOD","splitType":"EQUAL"}'
+```
+
+Add an expense, split by exact amounts (replace user ids with real ones from the group response):
+```bash
+curl -X POST http://localhost:8080/api/groups/1/expenses \
+  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+  -d '{"description":"Cab","amount":500,"splitType":"EXACT","splits":[{"userId":1,"value":200},{"userId":2,"value":300}]}'
+```
+
+List expenses:
+```bash
+curl "http://localhost:8080/api/groups/1/expenses?page=0&size=20" -H "Authorization: Bearer <TOKEN>"
+```
+
+### Design notes worth remembering for interviews
+- Only group members can view or add expenses to a group — enforced server-side in `GroupService.assertIsMember`, not just hidden in the UI.
+- Split math uses `BigDecimal` throughout (never `double`) to avoid floating-point rounding errors with money — a classic interview topic.
+- Each split-type calculation handles its own rounding remainder so shares always sum to exactly the total amount, down to the paisa.
+- Schema changes are additive Flyway migrations (`V2__...`) — nothing destructive, matching how you'd evolve a real production database.
+
+## Next: Phase 3
+The balance engine (net balance per member) and the debt-simplification settlement algorithm — the centerpiece of this project.
