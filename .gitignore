@@ -1,0 +1,26 @@
+# ---------- Backend (Java / Maven / IntelliJ) ----------
+backend/target/
+backend/.idea/
+backend/*.iml
+backend/.mvn/
+!backend/.mvn/wrapper/maven-wrapper.jar
+backend/HELP.md
+
+# ---------- Frontend (Node / Vite) ----------
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.local
+
+# ---------- IDE / OS (root level, in case you open the whole repo in IntelliJ/VS Code) ----------
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# ---------- Environment secrets (never commit real credentials) ----------
+.env
+.env.local
+**/application-local.yml
+**/application-secrets.yml

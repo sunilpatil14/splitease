@@ -1,0 +1,38 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: splitease-backend
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/splitease
+    username: postgres
+    password: postgres
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate   # schema is managed by Flyway, not Hibernate
+    properties:
+      hibernate:
+        format_sql: true
+    show-sql: true
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+app:
+  jwt:
+    # 256-bit+ secret. Replace this in a real deployment via an env var, never commit a real one.
+    secret: "CHANGE_ME_this_is_a_dev_only_secret_key_32_bytes_min_12345"
+    access-token-expiry-ms: 900000        # 15 minutes
+    refresh-token-expiry-ms: 604800000    # 7 days
+
+logging:
+  level:
+    org.springframework.security: INFO
+    com.splitease: DEBUG
