@@ -43,4 +43,26 @@ public class ExpenseController {
         Pageable pageable = PageRequest.of(page, size);
         return expenseService.listExpenses(userId, groupId, pageable);
     }
+
+    @PutMapping("/{expenseId}")
+    public ExpenseResponse updateExpense(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable Long groupId,
+            @PathVariable Long expenseId,
+            @Valid @RequestBody CreateExpenseRequest request
+    ) {
+        Long userId = currentUserProvider.resolveId(principal);
+        return expenseService.updateExpense(userId, groupId, expenseId, request);
+    }
+
+    @DeleteMapping("/{expenseId}")
+    public ResponseEntity<Void> deleteExpense(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable Long groupId,
+            @PathVariable Long expenseId
+    ) {
+        Long userId = currentUserProvider.resolveId(principal);
+        expenseService.deleteExpense(userId, groupId, expenseId);
+        return ResponseEntity.noContent().build();
+    }
 }

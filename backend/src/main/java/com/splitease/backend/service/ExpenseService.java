@@ -69,6 +69,64 @@ public class ExpenseService {
                 .map(this::toResponse);
     }
 
+    @Transactional
+    public ExpenseResponse updateExpense(Long currentUserId, Long groupId, Long expenseId, CreateExpenseRequest request) {
+        Expense expense = getExpenseInGroupOrThrow(groupId, expenseId);
+        assertCanModify(currentUserId, groupId, expense);
+
+        List<GroupMember> groupMembers = groupMemberRepository.findByGroupId(groupId);
+        SplitType splitType = parseSplitType(request.splitType());
+
+        expense.setDescription(request.description());
+        expense.setAmount(request.amount());
+        expense.setCategory(request.category() == null || request.category().isBlank() ? "GENERAL" : request.category());
+        expense.setSplitType(splitType);
+        expense.setExpenseDate(request.expenseDate() != null ? request.expenseDate() : expense.getExpenseDate());
+
+        // orphanRemoval = true on Expense.splits means clearing this list deletes the old
+        // split rows. We flush immediately so those DELETEs actually execute before we add
+        // the new splits below - otherwise, if a user appears in both the old and new split
+        // sets, Hibernate can try to INSERT the new row before the DELETE of the old one
+        // has run, and the (expense_id, user_id) unique constraint rejects it.
+        expense.getSplits().clear();
+        expense = expenseRepository.saveAndFlush(expense);
+
+        expense.getSplits().addAll(computeSplits(expense, splitType, request, groupMembers));
+        expense = expenseRepository.save(expense);
+        return toResponse(expense);
+    }
+
+    @Transactional
+    public void deleteExpense(Long currentUserId, Long groupId, Long expenseId) {
+        Expense expense = getExpenseInGroupOrThrow(groupId, expenseId);
+        assertCanModify(currentUserId, groupId, expense);
+        expenseRepository.delete(expense);
+    }
+
+    private Expense getExpenseInGroupOrThrow(Long groupId, Long expenseId) {
+        Expense expense = expenseRepository.findById(expenseId)
+                .orElseThrow(() -> new ApiException("Expense not found", HttpStatus.NOT_FOUND));
+
+        if (!expense.getGroup().getId().equals(groupId)) {
+            // Don't leak that the expense exists in a different group - just say not found.
+            throw new ApiException("Expense not found", HttpStatus.NOT_FOUND);
+        }
+        return expense;
+    }
+
+    // Only the person who originally paid for the expense, or a group admin, may edit/delete it.
+    private void assertCanModify(Long currentUserId, Long groupId, Expense expense) {
+        boolean isPayer = expense.getPaidBy().getId().equals(currentUserId);
+        GroupRole role = groupService.getRole(groupId, currentUserId);
+
+        if (!isPayer && role != GroupRole.ADMIN) {
+            throw new ApiException(
+                    "Only the person who paid for this expense, or a group admin, can modify it",
+                    HttpStatus.FORBIDDEN
+            );
+        }
+    }
+
     // --- split calculation: the core logic that proves you understand the domain ---
 
     private List<ExpenseSplit> computeSplits(
