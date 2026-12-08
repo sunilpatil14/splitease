@@ -25,7 +25,23 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+  mail:
+    host: sandbox.smtp.mailtrap.io
+    port: 2525
+    # Set these via environment variables (IntelliJ Run Configuration -> Environment Variables),
+    # never commit real credentials. Get them from your Mailtrap inbox's SMTP settings tab.
+    username: ${MAILTRAP_USERNAME:}
+    password: ${MAILTRAP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
 app:
+  mail:
+    from: noreply@splitease.app
   jwt:
     # 256-bit+ secret. Replace this in a real deployment via an env var, never commit a real one.
     secret: "CHANGE_ME_this_is_a_dev_only_secret_key_32_bytes_min_12345"

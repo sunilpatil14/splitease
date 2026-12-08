@@ -213,5 +213,48 @@ curl -X DELETE http://localhost:8080/api/groups/1/members/3 -H "Authorization: B
   of trusting the entity's in-memory collection — a small but deliberate choice to avoid subtle stale-state
   bugs after an add/remove happens earlier in the same request.
 
+## Tests, Docker, and email notifications (new in this update)
+
+### Tests
+Two new test files, both unit tests using Mockito (no real database needed, fast, run in CI):
+- `ExpenseServiceTest` — verifies all 4 split calculation modes, including rounding edge cases
+  (e.g. ₹100 split 3 ways: does the leftover paisa actually go somewhere, or vanish?)
+- `GroupServiceTest` — verifies the member-removal permission rules (non-admins can't remove anyone,
+  admins can't remove someone with an outstanding balance, the group creator can never be removed)
+  and that adding a member actually triggers the invite email
+
+Run all tests: right-click the `src/test/java` folder in IntelliJ → Run 'All Tests', or `mvn test`.
+
+### Docker
+`backend/Dockerfile` is a multi-stage build: one stage compiles the jar with Maven, a second,
+much smaller stage runs it on just a JRE. `docker-compose.yml` (at the repo root) wires up the
+backend + a real Postgres container together.
+
+**You don't need Docker installed locally for this to count.** The CI workflow's `docker` job builds
+this image on every push using GitHub's own runners — if that check is green, the Dockerfile is proven
+to work. If you install Docker Desktop later: `docker compose up --build` from the repo root.
+
+### Email notifications (Mailtrap)
+When someone is added to a group, they get an email (async — doesn't slow down the API response).
+
+**Setup**: create a free account at mailtrap.io → Email Testing → your inbox → SMTP Settings tab →
+copy the username and password. In IntelliJ: Run → Edit Configurations → your BackendApplication
+config → Environment Variables → add:
+```
+MAILTRAP_USERNAME=<paste here>;MAILTRAP_PASSWORD=<paste here>
+```
+Restart the app, add a member to a group, check the Mailtrap inbox for the email.
+
+If you don't set these, the app still runs fine — `NotificationService` catches and logs any send
+failure rather than breaking the request that triggered it.
+
+### Design notes worth remembering for interviews
+- Notifications are `@Async` and deliberately fail-soft: a broken SMTP connection should never cause
+  "add member to group" to fail for the user.
+- The Docker image is multi-stage so the final runtime image carries only a JRE and the compiled jar —
+  no Maven, no JDK, no source code.
+- Test coverage targets the two riskiest areas of business logic (money-splitting math and permission
+  rules) rather than trying to test everything.
+
 ## Next: Phase 4
 The React/Vite frontend — auth pages, group list/detail, and wiring up to these APIs with TanStack Query.
