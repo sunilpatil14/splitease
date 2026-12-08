@@ -27,6 +27,7 @@ public class GroupService {
     private final GroupMemberRepository groupMemberRepository;
     private final UserRepository userRepository;
     private final ExpenseRepository expenseRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public GroupResponse createGroup(Long currentUserId, CreateGroupRequest request) {
@@ -83,6 +84,13 @@ public class GroupService {
                 .role(GroupRole.MEMBER)
                 .build();
         groupMemberRepository.save(member);
+
+        User addedBy = userRepository.findById(currentUserId).orElse(null);
+        if (addedBy != null) {
+            // Fire-and-forget: runs on a background thread (see NotificationService),
+            // never blocks or fails this request even if the email send has trouble.
+            notificationService.sendGroupInviteEmail(toAdd, group, addedBy);
+        }
 
         return toResponse(group);
     }
