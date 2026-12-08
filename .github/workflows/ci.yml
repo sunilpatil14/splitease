@@ -1,4 +1,4 @@
-kmponame: CI
+name: CI
 
 # Runs on every PR targeting dev or main, and on every push to those branches.
 # This is what the branch protection rule checks before allowing a merge.
