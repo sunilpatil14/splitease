@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { UserPlus, X, ShieldCheck } from 'lucide-react'
 import { groupsApi } from '../api/groups'
 import { getErrorMessage } from '../api/errors'
 import type { Group } from '../types'
@@ -34,24 +35,30 @@ export function MembersPanel({ group }: { group: Group }) {
   })
 
   return (
-    <div className="rounded-lg border bg-white p-4">
-      <h3 className="mb-3 font-medium">Members</h3>
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h3 className="mb-4 font-semibold text-slate-800">Members</h3>
 
-      {error && <p className="mb-3 rounded bg-red-50 p-2 text-sm text-red-600">{error}</p>}
+      {error && (
+        <p className="mb-3 rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-600">{error}</p>
+      )}
 
-      <ul className="mb-4 space-y-2">
+      <ul className="mb-4 space-y-1">
         {group.members.map((m) => (
-          <li key={m.userId} className="flex items-center justify-between text-sm">
-            <span>
-              {m.fullName} <span className="text-gray-400">({m.role})</span>
+          <li key={m.userId} className="flex items-center justify-between rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50">
+            <span className="flex items-center gap-1.5 text-slate-700">
+              {m.fullName}
+              {m.role === 'ADMIN' && (
+                <ShieldCheck size={13} className="text-indigo-400" />
+              )}
             </span>
             {isAdmin && m.userId !== group.createdByUserId && (
               <button
                 onClick={() => removeMutation.mutate(m.userId)}
                 disabled={removeMutation.isPending}
-                className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                className="rounded-md p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40"
+                title="Remove member"
               >
-                Remove
+                <X size={14} />
               </button>
             )}
           </li>
@@ -71,14 +78,14 @@ export function MembersPanel({ group }: { group: Group }) {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="flex-1 rounded border px-3 py-2 text-sm"
+          className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
         />
         <button
           type="submit"
           disabled={addMutation.isPending}
-          className="rounded bg-indigo-600 px-3 py-2 text-sm text-white hover:bg-indigo-700 disabled:opacity-50"
+          className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
         >
-          Add
+          <UserPlus size={15} />
         </button>
       </form>
     </div>

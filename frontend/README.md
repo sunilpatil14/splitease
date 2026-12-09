@@ -47,7 +47,7 @@ Open the URL it prints (usually `http://localhost:5173`).
   - Members panel — add by email, remove (admin only, respects the backend's balance-check rule)
   - Add Expense form — all 4 split types (EQUAL / EXACT / PERCENTAGE / SHARES), dynamic inputs
     appear only when needed
-  - Expenses list — paginated, shows each split, delete button
+  - Expenses list — paginated, shows each split, edit (opens a modal, pre-filled) and delete buttons
   - Balances panel — net balance per member, color-coded (green = owed, red = owes)
   - Settlements panel — the simplified who-pays-whom plan from the backend's settlement algorithm
 
@@ -61,10 +61,11 @@ Open the URL it prints (usually `http://localhost:5173`).
 - TanStack Query handles all server-state caching/invalidation — e.g. adding an expense
   automatically invalidates and refetches the balances and settlements, so the UI never shows
   stale numbers after an action.
-- Split inputs in `AddExpenseForm` only render for split types that need them (EQUAL needs
+- Split inputs in `ExpenseForm` only render for split types that need them (EQUAL needs
   nothing from the user) — avoids showing irrelevant/confusing fields.
+- `ExpenseForm` is one shared component for both creating and editing an expense (an
+  `existingExpense` prop switches its mode) — avoids maintaining two near-identical forms that
+  would drift out of sync over time.
 
 ## Known simplifications (intentional, for scope)
-- Editing an expense isn't wired up in the UI yet (the backend API `PUT .../expenses/{id}` exists
-  and works — just not yet exposed as an "Edit" button). Delete is implemented.
 - No toast/notification system — errors show inline per-form instead.
