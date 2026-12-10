@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: splitease-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      # Fill these in in the Render dashboard after the first deploy - see DEPLOYMENT.md.
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: APP_CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: MAILTRAP_USERNAME
+        sync: false
+      - key: MAILTRAP_PASSWORD
+        sync: false

@@ -3,6 +3,7 @@ package com.splitease.backend.config;
 import com.splitease.backend.security.AppUserDetailsService;
 import com.splitease.backend.security.JwtAuthFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -19,6 +20,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -28,6 +30,12 @@ public class SecurityConfig {
 
     private final AppUserDetailsService userDetailsService;
     private final JwtAuthFilter jwtAuthFilter;
+
+    // Comma-separated list, e.g. "http://localhost:5173,https://splitease.vercel.app".
+    // Defaults to local Vite dev server so nothing breaks for local development;
+    // set APP_CORS_ALLOWED_ORIGINS in production to your real deployed frontend URL(s).
+    @Value("${app.cors.allowed-origins:http://localhost:5173}")
+    private String allowedOriginsRaw;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -64,12 +72,18 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // Dev-friendly CORS for a local Vite frontend (default port 5173).
-    // Tighten the allowed origins before deploying to production.
+    // Allowed origins come from app.cors.allowed-origins (see the @Value field above),
+    // so the same jar works unchanged in local dev and in production - just set the
+    // APP_CORS_ALLOWED_ORIGINS environment variable differently in each environment.
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> allowedOrigins = Arrays.stream(allowedOriginsRaw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:5173"));
+        config.setAllowedOrigins(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
